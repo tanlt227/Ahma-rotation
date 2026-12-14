@@ -186,7 +186,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       result.eventsTest = appUrl ? 'skipped — GITHUB_TOKEN not set' : 'skipped — APP_URL not set';
     }
 
-    return res.status(200).json(result);
+    // --- Test /api/settings write ---
+  if (githubToken && appUrl) {
+    try {
+      const settingsRes = await fetch(`${appUrl}/api/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ _debugTest: true, junjieCycleWeeks: 3 }),
+      });
+      const settingsData = await settingsRes.json().catch(() => ({}));
+      result.settingsTest = settingsRes.ok
+        ? { status: 'success ✅', cloudSync: settingsData.cloudSync }
+        : { status: `failed ❌ HTTP ${settingsRes.status}`, error: settingsData.error ?? JSON.stringify(settingsData) };
+    } catch (err: any) {
+      result.settingsTest = { status: 'error ❌', error: err?.message };
+    }
+  }
+
+  return res.status(200).json(result);
   } catch (err: any) {
     return res.status(500).json({ error: 'Debug handler crashed', detail: err?.message ?? String(err) });
   }
