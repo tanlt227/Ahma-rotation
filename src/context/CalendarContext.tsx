@@ -221,7 +221,13 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(data.familyMembers) && data.familyMembers.length > 0) {
           setFamilyMembers(data.familyMembers);
         }
-        if (data.settings) setSettings(data.settings);
+        if (data.settings) {
+          setSettings((prev) => ({
+            ...data.settings,
+            // Keep local rosterWeeks if server doesn't have them yet
+            junjieRosterWeeks: data.settings.junjieRosterWeeks ?? prev.junjieRosterWeeks,
+          }));
+        }
         setLastSyncTime(new Date());
       } else {
         setSyncStatus('disconnected');
@@ -406,12 +412,21 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     setLastSyncTime(new Date());
 
     try {
-      await fetch('/api/settings', {
+      const res = await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newSettings),
       });
-    } catch {}
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        console.error('[settings] Save failed:', data.error ?? res.status);
+        setSyncStatus('disconnected');
+      } else {
+        setSyncStatus('connected');
+      }
+    } catch (err) {
+      console.error('[settings] Network error:', err);
+    }
   }, []);
 
   const rosterWeeks = settings.junjieRosterWeeks || DEFAULT_ROSTER_WEEKS;
